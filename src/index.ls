@@ -727,6 +727,9 @@ mod = ({context, t, data, manager, cls}) ->
       else if by == \cat =>
         cats = []
         for code, r of @rec => if r.cat? and !(r.cat in cats) => cats.push r.cat
+        # 配色依類別在資料裡出現的順序 ( @rec 是地區代碼的順序 ), 上面已 reset 並 set 整個色盤 ( tag 先佔好 )
+        Array.from(new Set(@data.map(-> it.cat).filter(-> it?))).map ~> @tint.get it
+        cats.map ~> @tint.get it
         cats.sort!
         @legend.data cats.map -> {key: it, text: "#it"}
       else @legend.data []

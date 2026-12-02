@@ -1,5 +1,10 @@
 # Change Logs
 
+## v0.0.3
+
+ - fix bug: categories took colors in region code order. they now take colors in the order they first appear in the data ( the legend order is unchanged ). palette tags still decide the colors of the tagged items. snapshots updated
+
+
 ## v0.0.2
 
  - specify the `@makechart/base` version in `extend` ( `^0.2.2` ), instead of always loading the latest base ( main )

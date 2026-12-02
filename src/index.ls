@@ -2,7 +2,7 @@ module.exports =
   pkg:
     name: 'usmapadv', version: '0.0.1'
     # lite: 不帶 d3 的 base. 補間用 chart.anim, 可以逐格錄影
-    extend: {name: "@makechart/base", path: "lite/index.html"}
+    extend: {name: "@makechart/base", version: "^0.2.2", path: "lite/index.html"}
     # 地圖檔是 topojson, 已投影成平面座標 ( tool/map.js ). 其餘 ( 變形、立體、泡泡 ) 都自己算
     dependencies: [
     * name: \topojson-client, version: "3.1.0", path: "dist/topojson-client.min.js", async: false

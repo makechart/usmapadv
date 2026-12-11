@@ -7,13 +7,11 @@
  - speed up pushing bubbles apart ( grid buckets instead of comparing every pair ): bubble mode with every county ( usmapadv, about 3,100 ) took about 7s to draw and froze the editor, now about 0.6s. bubble positions change slightly, snapshots updated
  - speed up cartogram with more than 600 lower-level regions ( e.g. every county, which took about 40s ): distort by the upper level ( states ) instead, the lower level moves along
  - fix bug: in bubble mode, bubbles pushed apart could go outside the chart ( e.g. the national map ). the view now fits the bubbles as well as the map. snapshots updated
- - speed up cartogram with more than 600 lower-level regions ( e.g. every county, which took about 40s ): distort by the upper level ( states ) instead, the lower level moves along
 
 
 ## v0.0.3
 
  - fix bug: categories took colors in region code order. they now take colors in the order they first appear in the data ( the legend order is unchanged ). palette tags still decide the colors of the tagged items. snapshots updated
- - speed up cartogram with more than 600 lower-level regions ( e.g. every county, which took about 40s ): distort by the upper level ( states ) instead, the lower level moves along
 
 
 ## v0.0.2

@@ -378,6 +378,25 @@ mod = ({context, t, data, manager, cls}) ->
           parts: [{key: \male, unit: units.male}, {key: \female, unit: units.female}]
         } <<< (if national => {village: {key: head.1}} else {})
 
+  # 樣式預設集: 網站先把設定重設成預設值, 再深度合併 config. 所以只寫跟預設不同的部分.
+  # 地圖層級 ( block 的 level ) 不在 config 裡, 同一組樣式適用各層級的地圖
+  styles:
+    * id: \default, name: {en: "Default", "zh-TW": "預設"}, config: {}
+    # 依名次分成 5 級: 偏斜的資料也分得開, 色條是一格一格的
+    * id: \classes, name: {en: "Classes", "zh-TW": "分級"}
+      config: heat: {scale: \quantile, steps: 5}
+    # 雙極色階, 以中位數為中點: 高於 / 低於一般水準各用一種顏色. 依名次上色, 少數極端值不會把其他區都擠成淡色
+    * id: \diverging, name: {en: "Diverging", "zh-TW": "雙極"}
+      config: heat: {mode: \diverging, scale: \quantile}
+    # 面積依「大小」變形
+    * id: \cartogram, name: {en: "Cartogram", "zh-TW": "變形地圖"}
+      config: mode: \cartogram
+    # 每區一個依「大小」縮放的泡泡, 底下留淡淡的地圖
+    * id: \bubble, name: {en: "Bubble", "zh-TW": "泡泡"}
+      config: mode: \bubble
+    # 依數值拉成立體柱, 可拖曳旋轉
+    * id: '3d', name: {en: "3D", "zh-TW": "立體"}
+      config: extrude: {enabled: true}
   config: chart.utils.config.from({
     preset: \default
     tip: \tip
@@ -891,7 +910,19 @@ mod = ({context, t, data, manager, cls}) ->
       else @g.view.removeAttribute \clip-path
       if !is3d =>
         s = Math.min((box.width - 2 * pad) / w, (box.height - 2 * pad) / h) >? 0.01
-        return {is3d, cx, cy, s, ox: box.width / 2 - cx * s, oy: box.height / 2 - cy * s}
+        # 泡泡模式: 推開的泡泡可能超出地圖, 範圍要含泡泡. 泡泡大小是地圖單位,
+        # 間距 ( px ) 用只看地圖時的縮放 ( ps ) 換算, 畫的時候也用它, 位置才一致
+        ps = s
+        if @cfg.mode == \bubble and !focus =>
+          [x0, y0, x1, y1] = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]
+          for k, b of @local.bubbles(@local.units!, @local.shape!, ps) => if b.r > 0
+            x0 = x0 <? b.x - b.r
+            y0 = y0 <? b.y - b.r
+            x1 = x1 >? b.x + b.r
+            y1 = y1 >? b.y + b.r
+          [cx, cy, w, h] = [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]
+          s = Math.min((box.width - 2 * pad) / w, (box.height - 2 * pad) / h) >? 0.01
+        return {is3d, cx, cy, s, ps, ox: box.width / 2 - cx * s, oy: box.height / 2 - cy * s}
       tl = @cfg.extrude.tilt * Math.PI / 180
       [ct, st] = [Math.cos(tl), Math.sin(tl)]
       # 用外接圓決定縮放, 旋轉時大小不會跳
@@ -1366,7 +1397,8 @@ mod = ({context, t, data, manager, cls}) ->
       @prev = {is3d: true, v, h: ((c) -> if st[c] => st[c].h else 0), shown: {}}
 
     # 泡泡位置 ( 地圖單位 ), 依資料與設定快取
-    bubbles: (units, shape) ->
+    # s: 間距換算用的縮放, 沒給就用目前視角的 ps ( 泡泡模式不會是立體 )
+    bubbles: (units, shape, s) ->
       cfg = @cfg.bubble
       nodes = units.map (f) ~>
         r = @rec[f.code] or {}
@@ -1375,10 +1407,10 @@ mod = ({context, t, data, manager, cls}) ->
         m = @geo.feat[f.code]
         rr = if v? and d.smax => Math.sqrt(Math.abs(v) / d.smax) * d.rmax * cfg.scale else 0
         {code: f.code, tx: m.c.0, ty: m.c.1, x: m.c.0, y: m.c.1, r: rr}
-      key = JSON.stringify([cfg.overlap, cfg.padding, @box.width] ++ nodes.map -> [it.code, it.r.toFixed(3)])
+      s = s or @local.view!ps
+      key = JSON.stringify([cfg.overlap, cfg.padding / s] ++ nodes.map -> [it.code, it.r.toFixed(3)])
       if @_bubble and @_bubble.key == key => return @_bubble.map
       # padding 是畫面上的 px, 換成地圖單位
-      s = @local.view!s
       if !cfg.overlap => relax nodes.filter(-> it.r > 0), cfg.padding / s
       @_bubble = {key, map: Object.fromEntries nodes.map -> [it.code, it]}
       @_bubble.map

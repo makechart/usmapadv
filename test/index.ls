@@ -59,6 +59,12 @@ interactions-is = (want) -> (c) ->
   got = JSON.stringify c.interactions!
   if got != JSON.stringify(want) => throw new Error("interactions: #got, 應為 #{JSON.stringify want}")
 
+# 樣式預設集 ( mod.styles ): 直接拿 mod 裡的 config 套, 跟網站一樣只合併部分設定
+style = (id) -> (c) ->
+  c.config c.mod.styles.find(-> it.id == id).config
+  c.resize!
+  c.render!
+
 mctest.suite do
   size: [600, 400]
   normalize: [[/tmap-grad-[a-z0-9]+/g, "tmap-grad-x"], [/tmap-clip-[a-z0-9]+/g, "tmap-clip-x"]]
@@ -138,3 +144,16 @@ mctest.suite do
     * name: "state:click", block: {level: 'state/CA'}, data: \CA, steps: [click('06037')]
     # 屬地: 沒有範例資料, 只畫地圖
     * name: "state:GU", block: {level: 'state/GU'}
+    # 樣式: 全國與單一州各一份
+    * name: "style:default", data: \nation, steps: [style('default')]
+    * name: "style:classes", data: \nation, steps: [style('classes')]
+    * name: "style:diverging", data: \nation, steps: [style('diverging')]
+    * name: "style:cartogram", data: \nation, steps: [style('cartogram')]
+    * name: "style:bubble", data: \nation, steps: [style('bubble')]
+    * name: "style:3d", data: \nation, steps: [style('3d')]
+    * name: "style:CA-default", block: {level: 'state/CA'}, data: \CA, steps: [style('default')]
+    * name: "style:CA-classes", block: {level: 'state/CA'}, data: \CA, steps: [style('classes')]
+    * name: "style:CA-diverging", block: {level: 'state/CA'}, data: \CA, steps: [style('diverging')]
+    * name: "style:CA-cartogram", block: {level: 'state/CA'}, data: \CA, steps: [style('cartogram')]
+    * name: "style:CA-bubble", block: {level: 'state/CA'}, data: \CA, steps: [style('bubble')]
+    * name: "style:CA-3d", block: {level: 'state/CA'}, data: \CA, steps: [style('3d')]

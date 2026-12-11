@@ -157,3 +157,10 @@ mctest.suite do
     * name: "style:CA-cartogram", block: {level: 'state/CA'}, data: \CA, steps: [style('cartogram')]
     * name: "style:CA-bubble", block: {level: 'state/CA'}, data: \CA, steps: [style('bubble')]
     * name: "style:CA-3d", block: {level: 'state/CA'}, data: \CA, steps: [style('3d')]
+    # usmap-county 頁 ( 內建 village.mode = all ) 套樣式
+    * name: "style:county-bubble", data: \nation, config: {village: {mode: \all}}, steps: [style('bubble')]
+    # 網站產縮圖時依序套各樣式 ( 同一張圖 )
+    # ( 郡的變形很慢, 測試只變形一次 )
+    * name: "style:county-sequence", data: \nation, config: {village: {mode: \all}, cartogram: {iteration: 1}}
+      steps: <[default classes diverging cartogram bubble 3d]>.map(style)
+    * name: "style:county-3d", data: \nation, config: {village: {mode: \all}}, steps: [style('3d')]

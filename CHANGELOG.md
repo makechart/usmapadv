@@ -2,7 +2,9 @@
 
 ## v0.0.4
 
- - add `styles`: style presets for the makechart style panel - default, classes ( quantile, 5 steps ), diverging ( quantile, centered at the median ), cartogram, bubble and 3d. they are config only, so they work on maps of every level
+ - add `styles`: style presets for the makechart style panel - default, classes ( quantile, 5 steps ), diverging ( quantile, centered at the median ), cartogram, bubble and 3d ( lower columns, sqrt heights from the lowest value, no labels ). they are config only, so they work on maps of every level
+ - add `extrude.scale` ( linear / sqrt ) and `extrude.zero` ( heights start at 0, or at the lowest value )
+ - speed up pushing bubbles apart ( grid buckets instead of comparing every pair ): bubble mode with every county ( usmapadv, about 3,100 ) took about 7s to draw and froze the editor, now about 0.6s. bubble positions change slightly, snapshots updated
  - fix bug: in bubble mode, bubbles pushed apart could go outside the chart ( e.g. the national map ). the view now fits the bubbles as well as the map. snapshots updated
 
 

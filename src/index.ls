@@ -106,27 +106,43 @@ cartogram = (units, sets, iter = 15) ->
 
 # 泡泡排開 ( Dorling ). 往各自的中心拉, 互相不重疊. 固定次數, 沒有亂數, 結果可重現
 relax = (nodes, pad = 0, iter = 160) ->
+  if !nodes.length => return nodes
+  # 兩顆互相推開, 大的移得少
+  push = (p, q, i, j) ->
+    dx = q.x - p.x
+    dy = q.y - p.y
+    m = p.r + q.r + pad
+    if Math.abs(dx) >= m or Math.abs(dy) >= m => return
+    d = Math.sqrt(dx * dx + dy * dy)
+    if d >= m => return
+    if d < 1e-6 => [dx, dy, d] = [1e-3 * (j - i), 0, 1e-3 * (j - i)]
+    o = (m - d) / d
+    w = (q.r * q.r) / (p.r * p.r + q.r * q.r)
+    p.x -= dx * o * w
+    p.y -= dy * o * w
+    q.x += dx * o * (1 - w)
+    q.y += dy * o * (1 - w)
+  # 分格子, 只比同一格裡的: 每顆依它 ( 含一半間距 ) 的範圍登記到蓋到的每一格, 會重疊的兩顆一定有共同的格子.
+  # 同一對只在共同範圍左上角那一格比. 格子依一般大小的泡泡切, 少數特別大的跨好幾格.
+  # 不分格時每輪兩兩比, 郡 ( 三千多顆 ) 要好幾秒
+  rs = nodes.map(-> it.r).sort (a, b) -> a - b
+  cs = (2 * rs[Math.floor(rs.length * 0.75)] + pad) or 1
+  K = 65536
   for k from 0 til iter + 120
     a = if k < iter => 0.12 * (1 - k / iter) else 0
     if a => for n in nodes => n.x += (n.tx - n.x) * a; n.y += (n.ty - n.y) * a
-    for i from 0 til nodes.length
-      p = nodes[i]
-      for j from i + 1 til nodes.length
-        q = nodes[j]
-        dx = q.x - p.x
-        dy = q.y - p.y
-        m = p.r + q.r + pad
-        if Math.abs(dx) >= m or Math.abs(dy) >= m => continue
-        d = Math.sqrt(dx * dx + dy * dy)
-        if d >= m => continue
-        if d < 1e-6 => [dx, dy, d] = [1e-3 * (j - i), 0, 1e-3 * (j - i)]
-        o = (m - d) / d
-        # 大的移得少
-        w = (q.r * q.r) / (p.r * p.r + q.r * q.r)
-        p.x -= dx * o * w
-        p.y -= dy * o * w
-        q.x += dx * o * (1 - w)
-        q.y += dy * o * (1 - w)
+    grid = new Map!
+    box = nodes.map (n, i) ->
+      h = n.r + pad / 2
+      bx = [Math.floor((n.x - h) / cs), Math.floor((n.y - h) / cs), Math.floor((n.x + h) / cs), Math.floor((n.y + h) / cs)]
+      for gx from bx.0 to bx.2 => for gy from bx.1 to bx.3
+        if (l = grid.get(gx * K + gy)) => l.push i else grid.set gx * K + gy, [i]
+      bx
+    grid.forEach (l, key) ->
+      for u from 0 til l.length => for v from u + 1 til l.length
+        [i, j] = [l[u], l[v]]
+        if (box[i].0 >? box[j].0) * K + (box[i].1 >? box[j].1) != key => continue
+        push nodes[i], nodes[j], i, j
   nodes
 
 # 圓餅的各片. 角度從 12 點鐘起算、順時針 ( rad ).
@@ -394,9 +410,11 @@ mod = ({context, t, data, manager, cls}) ->
     # 每區一個依「大小」縮放的泡泡, 底下留淡淡的地圖
     * id: \bubble, name: {en: "Bubble", "zh-TW": "泡泡"}
       config: mode: \bubble
-    # 依數值拉成立體柱, 可拖曳旋轉
+    # 依數值拉成立體柱, 可拖曳旋轉. 柱子矮一點、只看高低差、用 sqrt, 差距大的資料也看得出起伏; 名稱在立體上會疊在一起, 不標
     * id: '3d', name: {en: "3D", "zh-TW": "立體"}
-      config: extrude: {enabled: true}
+      config:
+        extrude: {enabled: true, height: 0.08, scale: \sqrt, zero: false}
+        label: {enabled: false}
   config: chart.utils.config.from({
     preset: \default
     tip: \tip
@@ -445,6 +463,10 @@ mod = ({context, t, data, manager, cls}) ->
       enabled: type: \boolean, default: false, desc: {en: "raise each region by its value into 3D columns ( not in bubble mode )", "zh-TW": "依數值把各區塊拉高成立體 ( 泡泡模式不適用 )"}
       # 最高的柱子是地圖寬的幾倍
       height: type: \number, default: 0.25, min: 0, max: 2, step: 0.01, desc: {en: "height of the tallest column, as a multiple of the map width", "zh-TW": "最高的柱子是地圖寬度的幾倍"}
+      # 高度從 0 起算; 關掉時最小值是平的, 只看高低差 ( 數值都差不多時整片不會墊得一樣高 )
+      zero: type: \boolean, default: true, desc: {en: "start heights at 0; off: the lowest value stays flat, so the columns show the differences", "zh-TW": "高度從 0 起算；關掉時最小值是平的，柱子只呈現高低差"}
+      # sqrt: 差距大的資料 ( 例如人口密度 ) 不會只有一根高柱, 其他都貼平
+      scale: type: \choice, values: <[linear sqrt]>, default: \linear, desc: {en: "how values map to heights; sqrt keeps small values visible when a few values are much larger", "zh-TW": "數值對應到高度的方式；sqrt 在少數值特別大時，其他的高度仍看得出差異"}
       tilt: type: \number, default: 55, min: 0, max: 85, step: 1, desc: {en: "how far the 3D view leans back ( degrees ); 0 looks straight down", "zh-TW": "立體視角的傾斜角度 ( 度 )；0 是正上方往下看"}
       angle: type: \number, default: -20, min: -180, max: 180, step: 1, desc: {en: "starting rotation of the 3D map ( degrees )", "zh-TW": "立體地圖一開始的旋轉角度 ( 度 )"}
       # 旋轉: drag = 拖曳, auto = 自動轉, both = 自動轉, 也可以拖曳 ( 拖曳時暫停 )
@@ -820,10 +842,11 @@ mod = ({context, t, data, manager, cls}) ->
       v = if r.value? => r.value else r.size
       vs = @dom-of(f).value
       if !(v? and vs.length) => return 0
-      lo = vs.0 <? 0
+      lo = if @cfg.extrude.zero => vs.0 <? 0 else vs.0
       hi = vs[* - 1]
       if hi <= lo => return 1
-      (v - lo) / (hi - lo) >? 0 <? 1
+      k = (v - lo) / (hi - lo) >? 0 <? 1
+      if @cfg.extrude.scale == \sqrt => Math.sqrt k else k
 
     # subset ( 外部篩選後的子集 ) 中這一塊佔多少. 沒有 subset 時 null
     ratio: (f, k, i) ->

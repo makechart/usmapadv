@@ -410,10 +410,11 @@ mod = ({context, t, data, manager, cls}) ->
     # 每區一個依「大小」縮放的泡泡, 底下留淡淡的地圖
     * id: \bubble, name: {en: "Bubble", "zh-TW": "泡泡"}
       config: mode: \bubble
-    # 依數值拉成立體柱, 可拖曳旋轉. 柱子矮一點、只看高低差、用 sqrt, 差距大的資料也看得出起伏; 名稱在立體上會疊在一起, 不標
+    # 依數值拉成立體柱, 可拖曳旋轉. 柱子矮一點、只看高低差、高度依數量級 ( log ) 色階依名次, 差好幾個數量級的資料 ( 人口密度 ) 也看得出起伏; 名稱在立體上會疊在一起, 不標
     * id: '3d', name: {en: "3D", "zh-TW": "立體"}
       config:
-        extrude: {enabled: true, height: 0.08, scale: \sqrt, zero: false}
+        extrude: {enabled: true, height: 0.08, scale: \log, zero: false}
+        heat: {scale: \quantile}
         label: {enabled: false}
   config: chart.utils.config.from({
     preset: \default
@@ -466,7 +467,7 @@ mod = ({context, t, data, manager, cls}) ->
       # 高度從 0 起算; 關掉時最小值是平的, 只看高低差 ( 數值都差不多時整片不會墊得一樣高 )
       zero: type: \boolean, default: true, desc: {en: "start heights at 0; off: the lowest value stays flat, so the columns show the differences", "zh-TW": "高度從 0 起算；關掉時最小值是平的，柱子只呈現高低差"}
       # sqrt: 差距大的資料 ( 例如人口密度 ) 不會只有一根高柱, 其他都貼平
-      scale: type: \choice, values: <[linear sqrt]>, default: \linear, desc: {en: "how values map to heights; sqrt keeps small values visible when a few values are much larger", "zh-TW": "數值對應到高度的方式；sqrt 在少數值特別大時，其他的高度仍看得出差異"}
+      scale: type: \choice, values: <[linear sqrt log]>, default: \linear, desc: {en: "how values map to heights; sqrt keeps small values visible when a few values are much larger; log follows orders of magnitude, from the smallest positive value", "zh-TW": "數值對應到高度的方式；sqrt 在少數值特別大時，其他的高度仍看得出差異；log 依數量級，從最小的正數起算"}
       tilt: type: \number, default: 55, min: 0, max: 85, step: 1, desc: {en: "how far the 3D view leans back ( degrees ); 0 looks straight down", "zh-TW": "立體視角的傾斜角度 ( 度 )；0 是正上方往下看"}
       angle: type: \number, default: -20, min: -180, max: 180, step: 1, desc: {en: "starting rotation of the 3D map ( degrees )", "zh-TW": "立體地圖一開始的旋轉角度 ( 度 )"}
       # 旋轉: drag = 拖曳, auto = 自動轉, both = 自動轉, 也可以拖曳 ( 拖曳時暫停 )
@@ -845,8 +846,13 @@ mod = ({context, t, data, manager, cls}) ->
       lo = if @cfg.extrude.zero => vs.0 <? 0 else vs.0
       hi = vs[* - 1]
       if hi <= lo => return 1
+      # log: 依數量級, 從最小的正數起算 ( 不管 zero ); 沒有正數可比時退回 sqrt
+      if @cfg.extrude.scale == \log and hi > 0 =>
+        m = vs.find (x) -> x > 0
+        if !(v > 0) => return 0
+        return if hi <= m => 1 else (Math.log(v / m) / Math.log(hi / m)) >? 0 <? 1
       k = (v - lo) / (hi - lo) >? 0 <? 1
-      if @cfg.extrude.scale == \sqrt => Math.sqrt k else k
+      if @cfg.extrude.scale in <[sqrt log]> => Math.sqrt k else k
 
     # subset ( 外部篩選後的子集 ) 中這一塊佔多少. 沒有 subset 時 null
     ratio: (f, k, i) ->
@@ -892,8 +898,9 @@ mod = ({context, t, data, manager, cls}) ->
         polys = {}
         for f in @geo.towns ++ @geo.villages => polys[f.code] = clone f.polys
         outline = clone @geo.outline
-        # 有村里資料、而且全部畫村里時, 依村里變形; 否則依鄉鎮. 其他層跟著同一個力場移動
-        list = if use-v and @geo.villages.some(~> @rec[it.code]) => @geo.villages else @geo.towns
+        # 有村里資料、而且全部畫村里時, 依村里變形; 否則依鄉鎮. 其他層跟著同一個力場移動.
+        # 每一塊都是力場的來源, 計算量是 點數 x 塊數: 村里太多 ( 美國全部的郡約 3,100 塊要幾十秒 ) 時改依上一層
+        list = if use-v and @geo.villages.length <= 600 and @geo.villages.some(~> @rec[it.code]) => @geo.villages else @geo.towns
         units = list.map (f) -> {polys: polys[f.code], v: size(f)}
         sets = [outline] ++ (@geo.towns ++ @geo.villages).map(-> polys[it.code])
         cartogram units, sets, @cfg.cartogram.iteration

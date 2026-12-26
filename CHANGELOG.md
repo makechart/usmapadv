@@ -1,5 +1,10 @@
 # Change Logs
 
+## v0.0.5
+
+ - fix bug: rings that topojson pads to 4 points end with the same point object as they start, which was rescaled twice and flew off - long stray edges on some regions ( e.g. the nation map with counties ). snapshots updated
+
+
 ## v0.0.4
 
  - add `styles`: style presets for the makechart style panel - default, classes ( quantile, 5 steps ), diverging ( quantile, centered at the median ), cartogram, bubble and 3d ( lower columns, log heights, quantile colors, no labels ). they are config only, so they work on maps of every level

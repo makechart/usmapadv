@@ -85,6 +85,7 @@ mctest.suite do
   cases:
     # ---- 全國 ( 預設 level: nation ): 州 > county
     * name: "nation", data: \nation
+    * name: "nation:inset-off", config: {inset: false}, data: \nation
     * name: "nation:cat", config: {color-by: \cat}, data: \nation
     * name: "nation:density-log", config: {heat: {scale: \log}}, data: \density
     * name: "nation:quantile-steps", config: {heat: {scale: \quantile, steps: 5}}, data: \nation

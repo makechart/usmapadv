@@ -377,7 +377,17 @@ mod = ({context, t, data, manager, cls}) ->
   for v in villages => vill-of[][v.tcode].push v
   feat = {}
   for f in towns ++ villages => feat[f.code] = f
-  geo = {towns, villages, outline, main, overflow, W, H, vill-of, feat, national}
+  # 離島框: 全國圖的阿拉斯加、夏威夷、波多黎各在 tool/map.js 投影時已移到本土的西南、東南 ( 同 d3.geoAlbersUsa ), 這裡只框起來、標名稱.
+  # 關掉 ( config 的 inset ) 只是不畫框; 立體、cartogram 與放大到某州時也不畫 ( 見 draw )
+  insets = if !national => [] else <[02 15 72]>.map((c) -> feat[c]).filter(-> it and it.polys.length).map (f) ->
+    b = bb f.polys
+    m = W * 0.01
+    {name: f.town, frame: [b.0 - m, b.1 - m, b.2 + m, b.3 + m]}
+  # 阿拉斯加東南角與夏威夷很近, 外加的一圈會疊在一起: 左右重疊的框在中間分開
+  for a in insets => for c in insets => if a != c and a.frame.0 < c.frame.0 and a.frame.2 > c.frame.0 and a.frame.1 < c.frame.3 and a.frame.3 > c.frame.1
+    x = (a.frame.2 + c.frame.0) / 2
+    a.frame.2 = c.frame.0 = x
+  geo = {towns, villages, outline, main, overflow, W, H, vill-of, feat, national, insets}
 
   # 範例資料 ( dist/sample/nation.json, 由 tool/sample.js 產生 ), 用到才載入. 州圖只取該州的 county
   sample: ->
@@ -496,6 +506,7 @@ mod = ({context, t, data, manager, cls}) ->
       stroke-width: type: \number, default: 0.5, min: 0, max: 10, step: 0.1, desc: {en: "outline width of the bubbles ( px )", "zh-TW": "泡泡外框的粗細 ( px )"}
       # 比例 ( 圓餅 ): side = 依方位 ( 左右上下 ), desc = 由大到小從 12 點鐘起順時針
       pie: type: \choice, values: <[side desc none]>, default: \side, desc: {en: "with two or more proportion fields, draw bubbles as pies. side: slices by direction ( left, right, top ... ); desc: largest first from 12 o'clock; none: plain bubbles", "zh-TW": "綁定兩個以上「比例」欄位時把泡泡畫成圓餅。side：各片依方位 ( 左、右、上 ... ) 排；desc：由大到小從 12 點鐘起；none：不畫圓餅"}
+    inset: type: \boolean, default: true, desc: {en: "on the nation map, frame Alaska, Hawaii and Puerto Rico ( always drawn moved near the lower 48 ) and write their names. Turning it off only removes the frames; not drawn in 3D, cartogram mode, or when zoomed in", "zh-TW": "全國圖上把阿拉斯加、夏威夷、波多黎各 ( 一律移到本土旁邊畫 ) 框起來並標名稱。關掉只是不畫框；立體、cartogram 模式與放大時不畫"}
     label:
       enabled: type: \boolean, default: true, desc: {en: "show region names", "zh-TW": "顯示行政區名稱"}
       village: type: \boolean, default: false, desc: {en: "also name the counties under the states", "zh-TW": "州底下的郡也標上名稱"}
@@ -537,7 +548,7 @@ mod = ({context, t, data, manager, cls}) ->
     @angle = null
     @tint = tint = new chart.utils.tint!
     @g = Object.fromEntries <[view legend scale]>.map ~> [it, @layout.get-group it]
-    @g <<< Object.fromEntries <[bg base units solid outline leader bubble label]>.map ~> [it, mk(@g.view, \g, it)]
+    @g <<< Object.fromEntries <[bg base units solid outline inset leader bubble label]>.map ~> [it, mk(@g.view, \g, it)]
     # 立體: 每一格重畫的切片 ( 重複使用 ), 與驅動立體轉場的補間 ( 不在畫面上 )
     @pool = []
     @_t3 = document.createElementNS svgns, \g
@@ -571,6 +582,10 @@ mod = ({context, t, data, manager, cls}) ->
       @outline[t.code].setAttribute \fill, \none
     @g.outline.style.pointerEvents = \none
     @g.leader.style.pointerEvents = \none
+    # 離島框 ( 一條 path 畫全部的框 ) 與框的名稱 ( inset-names 建 )
+    @frame = mk @g.inset, \path
+    @frame.setAttribute \fill, \none
+    @g.inset.style.pointerEvents = \none
 
     @legend = new chart.utils.legend do
       root: @root
@@ -918,6 +933,28 @@ mod = ({context, t, data, manager, cls}) ->
       ts = @geo.towns.filter ~> @local.expanded it
       if ts.length => ts else null
 
+    # 畫哪些離島框: 全國圖、inset 開、平面非 cartogram、沒放大到某州
+    insets: ->
+      if @cfg.inset == false or @local.is3d! or @cfg.mode == \cartogram or @local.focus! => [] else @geo.insets
+
+    # 離島框的名稱: 更新文字節點 ( 多的藏起來 ), 傳回各名稱要的寬、高 ( px, 含留白 )
+    inset-names: (ins) ->
+      @frame-name = @frame-name or []
+      # 藏起來的節點量不到寬度, 量的時候先打開
+      shown = @g.inset.style.display
+      @g.inset.style.display = ''
+      ws = ins.map (s, i) ~>
+        t = @frame-name[i] or (@frame-name[i] = mk @g.inset, \text)
+        t.textContent = s.name or ''
+        t.setAttribute \font-size, '0.7em'
+        t.setAttribute \dominant-baseline, \hanging
+        t.setAttribute \fill, \#888
+        t.style.display = ''
+        if t.textContent => [t.getComputedTextLength! + 8, t.getBBox!height + 4] else [0, 0]
+      for t, i in @frame-name => if i >= ins.length => t.style.display = \none
+      @g.inset.style.display = shown
+      ws
+
     # 視角參數 ( 不含旋轉角度 ): 中心、縮放與位移. 立體的轉場就在這些參數之間補間
     view-param: ->
       box = @box
@@ -943,7 +980,20 @@ mod = ({context, t, data, manager, cls}) ->
       if focus or @geo.overflow => @g.view.setAttribute \clip-path, "url(\##{@clip.parentNode.id})"
       else @g.view.removeAttribute \clip-path
       if !is3d =>
-        s = Math.min((box.width - 2 * pad) / w, (box.height - 2 * pad) / h) >? 0.01
+        fit = (w, h) -> Math.min((box.width - 2 * pad) / w, (box.height - 2 * pad) / h) >? 0.01
+        # 離島框與名稱 ( px ) 也要在畫面內: 框的右緣依縮放往右延、上緣往上留出名稱的高度, 範圍跟著變大, 縮放再重算幾次
+        ins = @local.insets!
+        ns = @local.inset-names ins
+        grow = (s) -> ins.map (t, i) -> f = t.frame; [f.0, f.1 - ns[i].1 / s, f.2 >? f.0 + ns[i].0 / s, f.3]
+        s = fit w, h
+        if ins.length =>
+          [x0, y0, x1, y1] = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]
+          for f in ins => [x0, y0, x1, y1] = [x0 <? f.frame.0, y0 <? f.frame.1, x1 >? f.frame.2, y1 >? f.frame.3]
+          [a0, b0, a1, b1] = [x0, y0, x1, y1]
+          for i from 0 til 6
+            for f in grow s => [a0, b0, a1, b1] = [a0 <? f.0, b0 <? f.1, a1 >? f.2, b1 >? f.3]
+            [cx, cy, w, h] = [(a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b1 - b0]
+            s = fit w, h
         # 泡泡模式: 推開的泡泡可能超出地圖, 範圍要含泡泡. 泡泡大小是地圖單位,
         # 間距 ( px ) 用只看地圖時的縮放 ( ps ) 換算, 畫的時候也用它, 位置才一致
         ps = s
@@ -955,8 +1005,8 @@ mod = ({context, t, data, manager, cls}) ->
             x1 = x1 >? b.x + b.r
             y1 = y1 >? b.y + b.r
           [cx, cy, w, h] = [(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0]
-          s = Math.min((box.width - 2 * pad) / w, (box.height - 2 * pad) / h) >? 0.01
-        return {is3d, cx, cy, s, ps, ox: box.width / 2 - cx * s, oy: box.height / 2 - cy * s}
+          s = fit w, h
+        return {is3d, cx, cy, s, ps, frames: grow(s), ox: box.width / 2 - cx * s, oy: box.height / 2 - cy * s}
       tl = @cfg.extrude.tilt * Math.PI / 180
       [ct, st] = [Math.cos(tl), Math.sin(tl)]
       # 用外接圓決定縮放, 旋轉時大小不會跳
@@ -996,6 +1046,19 @@ mod = ({context, t, data, manager, cls}) ->
       @g.bg.setAttribute \height, @box.height
       # _raw: base 的 data-accessor 取這個 ( 平面的頂面、立體的每一片都掛同一個物件 )
       for f in units => @node[f.code].g.__data__._raw = ((@rec[f.code] or {}).row or {})._raw or null
+      # 離島框與框的名稱 ( 左上角 ). 框的大小已在 view-param 依名稱放寬 ( v.frames )
+      frames = if v.is3d => [] else v.frames
+      @g.inset.style.display = if frames.length => '' else \none
+      if frames.length =>
+        fd = if instant => 0 else 350
+        @anim.tween @frame, {
+          d: frames.map((b) -> 'M' + [[b.0, b.1], [b.2, b.1], [b.2, b.3], [b.0, b.3]].map((q) -> v.pt(q.0, q.1).map(-> it.toFixed 2).join(',')).join('L') + 'Z').join('')
+          stroke: \#999
+          "stroke-width": 1
+        }, {duration: fd}
+        for b, i in frames
+          [x, y] = v.pt b.0, b.1
+          @anim.tween @frame-name[i], {x: x + 4, y: y + 4}, {duration: fd}
       if v.is3d => return @local.draw3d instant
       @s3 = null
       @g.solid.style.display = \none
@@ -1163,9 +1226,14 @@ mod = ({context, t, data, manager, cls}) ->
         size = lf.size or '1em'
         # 字級不補間: 要先量寬度
         n.label.setAttribute \font-size, (if f.level == \village => "calc(#size * 0.7)" else size)
-        if cfg.label.fit and room and n.label.getComputedTextLength! > room(f) =>
+        tw = n.label.getComputedTextLength!
+        if cfg.label.fit and room and tw > room(f) =>
           n.label.style.display = \none
           continue
+        # 靠邊的名稱往內推, 不超出畫面被切掉 ( 放大到某個區塊時不推: 畫面外的區塊名稱會擠到邊上 )
+        if !@local.focus! =>
+          th = n.label.getBBox!height
+          p = [p.0 >? tw / 2 + 2 <? @box.width - tw / 2 - 2, p.1 >? th / 2 + 2 <? @box.height - th / 2 - 2]
         list.push f
         drawn["l:#{f.code}"] = true
         if fresh "l:#{f.code}" =>

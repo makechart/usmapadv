@@ -1,5 +1,11 @@
 # Change Logs
 
+## v0.0.6
+
+ - add `inset` ( on by default ): on the nation map, Alaska, Hawaii and Puerto Rico ( already drawn moved near the lower 48 ) get a frame with their name. turning it off only removes the frames; frames are not drawn in 3d, cartogram mode or when zoomed in. the map is fitted so frames and names stay in view
+ - names near the edge of the chart are pushed inward instead of being cut off
+ - test: `nation:inset-off`. snapshots updated ( every map gets an empty `<g class="inset">` )
+
 ## v0.0.5
 
  - fix bug: rings that topojson pads to 4 points end with the same point object as they start, which was rescaled twice and flew off - long stray edges on some regions ( e.g. the nation map with counties ). snapshots updated

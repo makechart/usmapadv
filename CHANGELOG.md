@@ -5,6 +5,7 @@
  - add `inset` ( on by default ): on the nation map, Alaska, Hawaii and Puerto Rico ( already drawn moved near the lower 48 ) get a frame with their name. turning it off only removes the frames; frames are not drawn in 3d, cartogram mode or when zoomed in. the map is fitted so frames and names stay in view
  - names near the edge of the chart are pushed inward instead of being cut off
  - test: `nation:inset-off`. snapshots updated ( every map gets an empty `<g class="inset">` )
+ - `palette` declares `inactive` rules for the editor: when regions are colored by value ( `color-by` value, or auto with a value field ) and not drawn as pies, the palette has no effect and the editor points to `heat.sequential` / `heat.diverging` instead
 
 ## v0.0.5
 

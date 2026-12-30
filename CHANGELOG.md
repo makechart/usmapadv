@@ -1,5 +1,10 @@
 # Change Logs
 
+## v0.0.7
+
+ - the color bar's cell widens to fit its labels, so long ones ( a value with its unit, e.g. `9.03k人/km²` ) are no longer cut off on the right
+
+
 ## v0.0.6
 
  - add `inset` ( on by default ): on the nation map, Alaska, Hawaii and Puerto Rico ( already drawn moved near the lower 48 ) get a frame with their name. turning it off only removes the frames; frames are not drawn in 3d, cartogram mode or when zoomed in. the map is fitted so frames and names stay in view
